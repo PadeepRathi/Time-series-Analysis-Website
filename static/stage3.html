@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Stage 3: Hit-and-Trial &amp; Forecast — Time Series Studio</title>
+<link rel="icon" type="image/png" href="/logo.png" />
+<link rel="stylesheet" href="/common.css" />
+</head>
+<body>
+<header id="appHeader" class="topbar"></header>
+
+<main class="page-shell">
+  <div class="page-hero">
+    <div>
+      <h2>Stage 3: Hit-and-Trial Optimization &amp; Forecasting</h2>
+      <p>Tests parameter grids (&alpha;, &beta;, &gamma;, ARIMA orders, Ratio-to-Trend curves) to minimize error and forecast future periods with 95% Prediction Intervals.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a href="#wordReportSection" class="btn primary">Download Word Report (.docx)</a>
+      <button id="pageExcelBtn" class="secondary">Download Excel Report (.xlsx)</button>
+      <button id="pageCsvBtn">Download Forecast CSV</button>
+    </div>
+  </div>
+
+  <div id="emptyStateBanner" class="banner hidden">
+    <strong>No dataset analyzed yet</strong>
+    <p>Please load a CSV, Excel file, or sample dataset on the <a href="/" style="color:var(--accent);font-weight:700">Data &amp; Setup page</a> first.</p>
+  </div>
+
+  <div id="contentWrap" class="hidden" style="display:flex;flex-direction:column;gap:20px">
+    <!-- Stage 3 Tuning Bar -->
+    <section class="card">
+      <h3>Hit-and-Trial Search Controls</h3>
+      <div class="toolbar">
+        <div class="field">
+          <label for="optMetric">Minimize Error Metric</label>
+          <select id="optMetric">
+            <option value="rmse">RMSE</option>
+            <option value="mse">MSE (MSD)</option>
+            <option value="mae">MAE (MAD)</option>
+            <option value="mape">MAPE (%)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="holdoutInput">Holdout Periods</label>
+          <input type="text" id="holdoutInput" value="auto" />
+        </div>
+        <div class="field">
+          <label for="horizonInput">Forecast Horizon</label>
+          <input type="number" id="horizonInput" value="6" min="1" max="60" />
+        </div>
+        <button id="reoptBtn" class="primary">Re-Run Hit-and-Trial</button>
+      </div>
+      <div class="check-grid" id="familyChecks" style="margin-top:12px">
+        <label class="check-item"><input type="checkbox" value="ses" checked /> Single Exp. Smoothing (&alpha;)</label>
+        <label class="check-item"><input type="checkbox" value="holt" checked /> Double Exp. Smoothing (Holt &alpha;, &beta;)</label>
+        <label class="check-item"><input type="checkbox" value="holt_winters" checked /> Triple Exp. Smoothing (HW &alpha;, &beta;, &gamma;)</label>
+        <label class="check-item"><input type="checkbox" value="rat" checked /> Ratio-to-Trend (RAT) &amp; RMA</label>
+        <label class="check-item"><input type="checkbox" value="arima" checked /> ARIMA / SARIMA (p, d, q)</label>
+      </div>
+    </section>
+
+    <div id="s3ChampBanner" class="banner"></div>
+    <div class="kpi-grid" id="s3Kpis"></div>
+
+    <!-- Forecast & Model Comparison Chart -->
+    <section class="card">
+      <h3>Actual vs Fitted &amp; Future Forecast (95% Prediction Interval)</h3>
+      <div id="s3OverlayChips" class="fam-chips"></div>
+      <div class="chart-wrap"><svg id="s3ForecastChart" class="ts-chart" viewBox="0 0 1000 320"></svg></div>
+    </section>
+
+    <!-- Model Leaderboard -->
+    <section class="card">
+      <h3>Model Comparison Leaderboard <span id="s3EvalMode" class="pill info"></span></h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Rank</th><th>Model Family</th><th>Best Variant &amp; Parameters</th><th>Select Error</th><th>RMSE</th><th>MSE (MSD)</th><th>MAE (MAD)</th><th>MAPE (%)</th><th>Trials</th></tr></thead>
+          <tbody id="s3LeaderboardBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Hit-and-Trial Explorer + Heatmap -->
+    <section class="card">
+      <h3>Hit-and-Trial Parameter Search Log</h3>
+      <div id="s3TrialTabs" class="fam-chips"></div>
+      <div id="s3HeatmapWrap" class="hidden" style="margin-bottom:16px">
+        <strong style="font-size:13.5px">Double Exponential Smoothing (&alpha; &times; &beta;) Error Surface Grid</strong>
+        <p class="sub">Darker green = minimum error; blue outline = best grid (&alpha;, &beta;) pair before fine optimization.</p>
+        <div id="s3Heatmap" class="heatmap"></div>
+      </div>
+      <div class="table-wrap">
+        <table><thead id="s3TrialHead"></thead><tbody id="s3TrialBody"></tbody></table>
+      </div>
+    </section>
+
+    <!-- Future Forecast Table -->
+    <section class="card">
+      <h3>Future Forecast Schedule (95% Prediction Interval)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Step</th><th>Future Period</th><th>Point Forecast</th><th>Lower 95% PI</th><th>Upper 95% PI</th></tr></thead>
+          <tbody id="s3ForecastBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Management Word Report Generator (3 Templates) -->
+    <section id="wordReportSection" class="card">
+      <h3>Download Management Report in Word (.docx) <span class="pill info">3 Executive Templates</span></h3>
+      <p class="sub">Choose a report template explaining <b>what</b> the predictive figures are, <b>why</b> they move that way (drivers, component diagnostics, model comparison &amp; parameters), and all supporting tables &amp; embedded charts.</p>
+
+      <div id="tplCards" class="guide-grid" style="margin-bottom:14px">
+        <div class="guide-card tpl-card" data-tpl="executive" style="cursor:pointer">
+          <div class="comp-head"><strong>1. Executive Decision Brief</strong><span class="pill info">Board / C-Suite</span></div>
+          <div>Highlights predictive figures, plain-English "Why" drivers, 95% scenario bands, model justification, and management action items.</div>
+        </div>
+        <div class="guide-card tpl-card" data-tpl="comprehensive" style="cursor:pointer;border-color:var(--accent);background:var(--accent-soft)">
+          <div class="comp-head"><strong>2. Comprehensive Report</strong><span class="pill good">All Data + Models</span></div>
+          <div>Full audit report: Stage 1 cleaning &amp; raw/cleaned dataset, Stage 2 decomposition &amp; ACF/PACF correlograms, Stage 3 hit-and-trial logs, leaderboard &amp; forecasts.</div>
+        </div>
+        <div class="guide-card tpl-card" data-tpl="operational" style="cursor:pointer">
+          <div class="comp-head"><strong>3. Operational Planning Pack</strong><span class="pill warn">Demand &amp; Budget</span></div>
+          <div>Focused on cumulative horizon total, Conservative/Base/Upside targets, seasonal planning indices, and historical baseline table.</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="field" style="flex:2">
+          <label for="docxTitle">Report Title (Optional)</label>
+          <input type="text" id="docxTitle" placeholder="Auto-generated from dataset & target column" />
+        </div>
+        <div class="field">
+          <label for="docxOrg">Organization / Dept (Optional)</label>
+          <input type="text" id="docxOrg" placeholder="e.g. Finance / Supply Chain" />
+        </div>
+        <div class="field">
+          <label for="docxAuthor">Prepared By (Optional)</label>
+          <input type="text" id="docxAuthor" placeholder="e.g. Analytics Team" />
+        </div>
+        <button id="downloadDocxBtn" class="primary" style="padding:10px 18px">Download Word Report (.docx)</button>
+      </div>
+      <div id="docxStatus" class="sub" style="margin-top:8px;margin-bottom:0"></div>
+    </section>
+
+    <div class="page-footer-nav">
+      <a href="/stage2" class="btn">&larr; Back to Stage 2: Decompose</a>
+      <a href="/" class="btn secondary">Load New Dataset / Setup</a>
+    </div>
+  </div>
+</main>
+
+<script src="/common.js"></script>
+<script>
+TS.initChrome("stage3");
+const $ = (id) => document.getElementById(id);
+
+let activeTrialFam = "holt";
+let visibleOverlays = new Set();
+let currentResult = null;
+let selectedTemplate = "comprehensive";
+
+document.querySelectorAll(".tpl-card").forEach((card) => {
+  card.onclick = () => {
+    selectedTemplate = card.dataset.tpl;
+    document.querySelectorAll(".tpl-card").forEach((c) => {
+      const act = c.dataset.tpl === selectedTemplate;
+      c.style.borderColor = act ? "var(--accent)" : "var(--border)";
+      c.style.background = act ? "var(--accent-soft)" : "var(--surface-2)";
+    });
+  };
+});
+
+$("downloadDocxBtn").onclick = async () => {
+  if (!currentResult) return;
+  $("downloadDocxBtn").disabled = true;
+  $("docxStatus").textContent = "Generating Word (.docx) management report with charts & narrative...";
+  try {
+    await TS.downloadWordReport(currentResult, {
+      template_id: selectedTemplate,
+      report_title: $("docxTitle").value.trim(),
+      organization: $("docxOrg").value.trim(),
+      prepared_by: $("docxAuthor").value.trim(),
+    });
+    $("docxStatus").textContent = `Downloaded management_report_${selectedTemplate}.docx cleanly.`;
+  } catch (err) {
+    $("docxStatus").textContent = `Export failed: ${err.message}`;
+  } finally {
+    $("downloadDocxBtn").disabled = false;
+  }
+};
+
+function render(res, settings) {
+  currentResult = res;
+  const s3 = res.stage3;
+  $("contentWrap").classList.remove("hidden");
+
+  if (settings.metric) $("optMetric").value = settings.metric;
+  if (settings.holdout !== undefined) $("holdoutInput").value = String(settings.holdout);
+  if (settings.horizon) $("horizonInput").value = String(settings.horizon);
+  if (Array.isArray(settings.families)) {
+    const fset = new Set(settings.families);
+    document.querySelectorAll("#familyChecks input").forEach((c) => { c.checked = fset.has(c.value); });
+  }
+
+  const ch = s3.champion;
+  $("s3EvalMode").textContent = `${s3.eval_mode} • Min ${s3.metric}`;
+  $("s3ChampBanner").innerHTML = `<strong>Champion Model (Minimum ${s3.metric}): ${TS.esc(ch.variant)}</strong>
+    <p>Family: <b>${TS.esc(ch.family)}</b> &bull; Evaluated <b>${s3.total_trials_run}</b> hit-and-trial configurations &bull;
+    Residual std &sigma; = <b>${TS.fmtNum(ch.residual_std)}</b>${ch.residual_lbq_p !== null ? ` &bull; Residual LBQ p = <b>${ch.residual_lbq_p}</b>` : ""}</p>`;
+
+  const kpis = [
+    [`Select ${s3.metric}`, TS.fmtNum(ch.selection_error)],
+    ["Test RMSE", TS.fmtNum(ch.test_metrics.rmse)],
+    ["Test MSE (MSD)", TS.fmtNum(ch.test_metrics.mse)],
+    ["Test MAE (MAD)", TS.fmtNum(ch.test_metrics.mae)],
+    ["Test MAPE", TS.fmtNum(ch.test_metrics.mape) + "%"],
+    ["Train RMSE", TS.fmtNum(ch.train_metrics.rmse)],
+  ];
+  $("s3Kpis").innerHTML = kpis.map(([l, v]) => `<div class="kpi"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
+
+  if (!visibleOverlays.size || ![...visibleOverlays].some((k) => s3.model_curves[k])) {
+    visibleOverlays = new Set([ch.key]);
+  }
+  const chipsEl = $("s3OverlayChips");
+  chipsEl.innerHTML = s3.leaderboard.map((row) => `
+    <span class="chip ${visibleOverlays.has(row.key) ? "active" : ""}" data-key="${row.key}">
+      <span class="dot" style="background:${TS.FAMILY_COLORS[row.key] || "#888"}"></span>
+      ${TS.esc(row.family.split(" (")[0])}${row.is_champion ? " ★" : ""}
+    </span>`).join("");
+  chipsEl.querySelectorAll(".chip").forEach((c) => {
+    c.onclick = () => {
+      const k = c.dataset.key;
+      if (visibleOverlays.has(k)) {
+        if (visibleOverlays.size > 1) visibleOverlays.delete(k);
+      } else {
+        visibleOverlays.add(k);
+      }
+      renderForecastChart(s3);
+      chipsEl.querySelectorAll(".chip").forEach((el) => el.classList.toggle("active", visibleOverlays.has(el.dataset.key)));
+    };
+  });
+  renderForecastChart(s3);
+
+  $("s3LeaderboardBody").innerHTML = s3.leaderboard.map((r) => `
+    <tr class="${r.is_champion ? "champ-row" : ""}">
+      <td>#${r.rank} ${r.is_champion ? '<span class="pill good">BEST</span>' : ""}</td>
+      <td>${TS.esc(r.family)}</td>
+      <td><code>${TS.esc(r.variant)}</code></td>
+      <td><b>${TS.fmtNum(r.selection_error)}</b></td>
+      <td>${TS.fmtNum(r.test_metrics.rmse)}</td>
+      <td>${TS.fmtNum(r.test_metrics.mse)}</td>
+      <td>${TS.fmtNum(r.test_metrics.mae)}</td>
+      <td>${TS.fmtNum(r.test_metrics.mape)}%</td>
+      <td>${r.trials_tested}</td>
+    </tr>`).join("");
+
+  const avail = Object.keys(s3.trial_logs);
+  if (!avail.includes(activeTrialFam)) activeTrialFam = avail.includes("holt") ? "holt" : avail[0];
+  const labelMap = {
+    holt: "Double Exp. Smoothing (α, β)",
+    ses: "Single Exp. Smoothing (α)",
+    holt_winters: "Triple Exp. Smoothing (α, β, γ)",
+    rat: "Ratio-to-Trend (RAT) & RMA",
+    arima: "ARIMA / SARIMA (p, d, q)",
+  };
+  const tabsEl = $("s3TrialTabs");
+  tabsEl.innerHTML = avail.map((k) => `<span class="chip ${k === activeTrialFam ? "active" : ""}" data-fam="${k}">${labelMap[k] || k}</span>`).join("");
+  tabsEl.querySelectorAll(".chip").forEach((t) => {
+    t.onclick = () => {
+      activeTrialFam = t.dataset.fam;
+      tabsEl.querySelectorAll(".chip").forEach((el) => el.classList.toggle("active", el.dataset.fam === activeTrialFam));
+      renderTrialTable(s3);
+    };
+  });
+  renderTrialTable(s3);
+
+  $("s3ForecastBody").innerHTML = s3.forecast_rows.map((r) => `
+    <tr><td>+${r.step}</td><td><b>${TS.esc(r.label)}</b></td><td><b>${TS.fmtNum(r.forecast)}</b></td><td>${TS.fmtNum(r.lower_95)}</td><td>${TS.fmtNum(r.upper_95)}</td></tr>`).join("");
+
+  $("pageExcelBtn").onclick = () => document.getElementById("exportExcelBtn")?.click();
+  $("pageCsvBtn").onclick = () => document.getElementById("exportCsvBtn")?.click();
+}
+
+function renderForecastChart(s3) {
+  const nHist = s3.labels.length;
+  const h = s3.forecast_labels.length;
+  const allLabels = [...s3.labels, ...s3.forecast_labels];
+  const seriesList = [{ name: "Actual Y_t", data: [...s3.actual, ...Array(h).fill(null)], color: "var(--text)", width: 2.4 }];
+
+  s3.leaderboard.forEach((row) => {
+    if (!visibleOverlays.has(row.key)) return;
+    const mc = s3.model_curves[row.key];
+    if (!mc) return;
+    seriesList.push({
+      name: row.variant,
+      data: [...mc.fitted, ...mc.forecast],
+      color: TS.FAMILY_COLORS[row.key] || "#888",
+      width: row.is_champion ? 2.6 : 1.8,
+      dashed: !row.is_champion,
+    });
+  });
+
+  TS.drawLineChart($("s3ForecastChart"), {
+    labels: allLabels,
+    seriesList,
+    height: 320,
+    band: {
+      startIdx: nHist,
+      lo: s3.forecast_rows.map((r) => r.lower_95),
+      hi: s3.forecast_rows.map((r) => r.upper_95),
+    },
+  });
+}
+
+function renderTrialTable(s3) {
+  const fam = activeTrialFam;
+  const trials = s3.trial_logs[fam] || [];
+
+  if (fam === "holt" && s3.holt_heatmap && s3.holt_heatmap.length === 81) {
+    $("s3HeatmapWrap").classList.remove("hidden");
+    const errs = s3.holt_heatmap.map((c) => c.error);
+    const minE = Math.min(...errs), maxE = Math.max(...errs);
+    const grid = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+    let html = `<div class="hm-hdr">α \\ β</div>` + grid.map((b) => `<div class="hm-hdr">β=${b}</div>`).join("");
+    grid.forEach((a) => {
+      html += `<div class="hm-hdr">α=${a}</div>`;
+      grid.forEach((b) => {
+        const cell = s3.holt_heatmap.find((c) => Math.abs(c.alpha - a) < 1e-4 && Math.abs(c.beta - b) < 1e-4);
+        const norm = maxE > minE ? (cell.error - minE) / (maxE - minE) : 0;
+        const hue = Math.round(135 * (1 - norm));
+        const isMin = Math.abs(cell.error - minE) < 1e-6;
+        html += `<div class="hm-cell ${isMin ? "hm-best" : ""}" style="background:hsl(${hue}, 78%, 74%)" title="alpha=${a}, beta=${b} => ${s3.metric}=${cell.error}">${TS.fmtNum(cell.error)}</div>`;
+      });
+    });
+    $("s3Heatmap").innerHTML = html;
+  } else {
+    $("s3HeatmapWrap").classList.add("hidden");
+  }
+
+  const head = $("s3TrialHead");
+  const body = $("s3TrialBody");
+  if (fam === "ses") {
+    head.innerHTML = `<tr><th>#</th><th>&alpha; (Level)</th><th>Init</th><th>Select ${s3.metric}</th><th>MSE</th><th>MAE</th><th>MAPE %</th></tr>`;
+    body.innerHTML = trials.map((t, i) => `<tr class="${i === 0 ? "champ-row" : ""}"><td>${i + 1}</td><td>${t.alpha}${t.optimized ? " (opt)" : ""}</td><td>${t.init}</td><td><b>${TS.fmtNum(t.score)}</b></td><td>${TS.fmtNum(t.out.mse)}</td><td>${TS.fmtNum(t.out.mae)}</td><td>${TS.fmtNum(t.out.mape)}%</td></tr>`).join("");
+  } else if (fam === "holt") {
+    head.innerHTML = `<tr><th>#</th><th>&alpha; (Level)</th><th>&beta; (Trend)</th><th>&phi; (Damp)</th><th>Select ${s3.metric}</th><th>MSE</th><th>MAE</th><th>MAPE %</th></tr>`;
+    body.innerHTML = trials.map((t, i) => `<tr class="${i === 0 ? "champ-row" : ""}"><td>${i + 1}</td><td>${t.alpha}${t.optimized ? " (opt)" : ""}</td><td>${t.beta}</td><td>${t.phi}</td><td><b>${TS.fmtNum(t.score)}</b></td><td>${TS.fmtNum(t.out.mse)}</td><td>${TS.fmtNum(t.out.mae)}</td><td>${TS.fmtNum(t.out.mape)}%</td></tr>`).join("");
+  } else if (fam === "holt_winters") {
+    head.innerHTML = `<tr><th>#</th><th>Type</th><th>&alpha;</th><th>&beta;</th><th>&gamma;</th><th>Select ${s3.metric}</th><th>MSE</th><th>MAE</th><th>MAPE %</th></tr>`;
+    body.innerHTML = trials.map((t, i) => `<tr class="${i === 0 ? "champ-row" : ""}"><td>${i + 1}</td><td>${t.mode}</td><td>${t.alpha}${t.optimized ? " (opt)" : ""}</td><td>${t.beta}</td><td>${t.gamma}</td><td><b>${TS.fmtNum(t.score)}</b></td><td>${TS.fmtNum(t.out.mse)}</td><td>${TS.fmtNum(t.out.mae)}</td><td>${TS.fmtNum(t.out.mape)}%</td></tr>`).join("");
+  } else if (fam === "rat") {
+    head.innerHTML = `<tr><th>#</th><th>Method</th><th>Trend Curve</th><th>Mode</th><th>Select ${s3.metric}</th><th>MSE</th><th>MAE</th><th>MAPE %</th></tr>`;
+    body.innerHTML = trials.map((t, i) => `<tr class="${i === 0 ? "champ-row" : ""}"><td>${i + 1}</td><td>${TS.esc(t.method)}</td><td>${TS.esc(t.trend_curve)}</td><td>${TS.esc(t.mode)}</td><td><b>${TS.fmtNum(t.score)}</b></td><td>${TS.fmtNum(t.out.mse)}</td><td>${TS.fmtNum(t.out.mae)}</td><td>${TS.fmtNum(t.out.mape)}%</td></tr>`).join("");
+  } else {
+    head.innerHTML = `<tr><th>#</th><th>Order</th><th>AIC</th><th>BIC</th><th>Select ${s3.metric}</th><th>MSE</th><th>MAE</th><th>MAPE %</th></tr>`;
+    body.innerHTML = trials.map((t, i) => `<tr class="${i === 0 ? "champ-row" : ""}"><td>${i + 1}</td><td><code>${TS.esc(t.order)}</code></td><td>${t.aic ?? "—"}</td><td>${t.bic ?? "—"}</td><td><b>${TS.fmtNum(t.score)}</b></td><td>${TS.fmtNum(t.out.mse)}</td><td>${TS.fmtNum(t.out.mae)}</td><td>${TS.fmtNum(t.out.mape)}%</td></tr>`).join("");
+  }
+}
+
+$("reoptBtn").onclick = async () => {
+  const fams = Array.from(document.querySelectorAll("#familyChecks input:checked")).map((c) => c.value);
+  $("reoptBtn").disabled = true;
+  $("reoptBtn").textContent = "Optimizing...";
+  try {
+    const out = await TS.apiJson("/api/reanalyze", {
+      metric: $("optMetric").value,
+      holdout: $("holdoutInput").value.trim() || "auto",
+      horizon: Number($("horizonInput").value) || 6,
+      families: fams.length ? fams : ["ses", "holt", "holt_winters", "rat", "arima"],
+    });
+    TS.enableExports(out.result);
+    render(out.result, out.settings);
+  } finally {
+    $("reoptBtn").disabled = false;
+    $("reoptBtn").textContent = "Re-Run Hit-and-Trial";
+  }
+};
+
+(async function init() {
+  const st = await TS.loadStateOrRedirect(false);
+  if (st.has_result && st.result) render(st.result, st.settings || {});
+})();
+</script>
+</body>
+</html>

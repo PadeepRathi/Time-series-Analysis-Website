@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Stage 1: Data Cleaning — Time Series Studio</title>
+<link rel="icon" type="image/png" href="/logo.png" />
+<link rel="stylesheet" href="/common.css" />
+</head>
+<body>
+<header id="appHeader" class="topbar"></header>
+
+<main class="page-shell">
+  <div class="page-hero">
+    <div>
+      <h2>Stage 1: Data Cleaning &amp; Audit</h2>
+      <p>Chronological sorting, duplicate merging, missing calendar gaps, imputation, and detrended outlier checks.</p>
+    </div>
+    <a href="/stage2" class="btn primary">Next: Stage 2 Decomposition &rarr;</a>
+  </div>
+
+  <div id="emptyStateBanner" class="banner hidden">
+    <strong>No dataset analyzed yet</strong>
+    <p>Please load a CSV, Excel file, or sample dataset on the <a href="/" style="color:var(--accent);font-weight:700">Data &amp; Setup page</a> first.</p>
+  </div>
+
+  <div id="contentWrap" class="hidden" style="display:flex;flex-direction:column;gap:20px">
+    <!-- Stage 1 Live Tuning Toolbar -->
+    <section class="card">
+      <h3>Adjust Stage 1 Cleaning Policy</h3>
+      <div class="toolbar">
+        <div class="field">
+          <label for="missingStrat">Missing Values</label>
+          <select id="missingStrat">
+            <option value="linear">Linear Interpolate</option>
+            <option value="seasonal_mean">Seasonal Mean</option>
+            <option value="ffill">Forward Fill</option>
+            <option value="bfill">Backward Fill</option>
+            <option value="median">Median</option>
+            <option value="drop">Drop Missing</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="dupStrat">Duplicates</label>
+          <select id="dupStrat">
+            <option value="mean">Average (Mean)</option>
+            <option value="sum">Sum</option>
+            <option value="first">Keep First</option>
+            <option value="last">Keep Last</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="outlierStrat">Outliers (MAD)</label>
+          <select id="outlierStrat">
+            <option value="flag">Flag Only</option>
+            <option value="winsorize">Cap (Winsorize)</option>
+            <option value="interpolate">Interpolate</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="seasonPeriod">Seasonal Period (s)</label>
+          <select id="seasonPeriod">
+            <option value="auto">Auto Detect</option>
+            <option value="1">1 (None / Annual)</option>
+            <option value="4">4 (Quarterly)</option>
+            <option value="7">7 (Daily/Week)</option>
+            <option value="12">12 (Monthly)</option>
+            <option value="52">52 (Weekly)</option>
+          </select>
+        </div>
+        <button id="recleanBtn" class="secondary">Re-Apply Cleaning</button>
+      </div>
+    </section>
+
+    <div class="kpi-grid" id="s1Kpis"></div>
+
+    <section class="card">
+      <h3>Cleaned Series &amp; Anomaly Highlights <span id="s1FreqPill" class="pill info"></span></h3>
+      <div class="chart-wrap"><svg id="s1Chart" class="ts-chart" viewBox="0 0 1000 280"></svg></div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <h3>Cleaning Audit Log</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Step</th><th>Status</th><th>Details</th></tr></thead>
+            <tbody id="s1LogBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>
+          <span>Cleaned Observations</span>
+          <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <select id="rowsFilter" style="width:auto;padding:4px 8px;font-size:12px">
+              <option value="all">All Rows</option>
+              <option value="flagged">Flagged / Cleaned Only</option>
+            </select>
+            <button id="prevPageBtn" style="padding:4px 9px;font-size:12px">&larr;</button>
+            <span id="pageLabel" style="font-size:12px;color:var(--muted)">1 / 1</span>
+            <button id="nextPageBtn" style="padding:4px 9px;font-size:12px">&rarr;</button>
+          </span>
+        </h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>t</th><th>Period</th><th>Raw</th><th>Cleaned Y<sub>t</sub></th><th>Flags</th></tr></thead>
+            <tbody id="s1RowsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="page-footer-nav">
+      <a href="/" class="btn">&larr; Back to Data &amp; Setup</a>
+      <a href="/stage2" class="btn primary">Next: Stage 2 Decomposition &amp; Advisor &rarr;</a>
+    </div>
+  </div>
+</main>
+
+<script src="/common.js"></script>
+<script>
+TS.initChrome("stage1");
+const $ = (id) => document.getElementById(id);
+
+let allRecords = [];
+let rowPage = 0;
+const PAGE_SIZE = 200;
+
+function renderRowsPage() {
+  const onlyFlagged = $("rowsFilter").value === "flagged";
+  const rows = onlyFlagged ? allRecords.filter((r) => r.flags && r.flags.length > 0) : allRecords;
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  if (rowPage >= totalPages) rowPage = totalPages - 1;
+  if (rowPage < 0) rowPage = 0;
+  const slice = rows.slice(rowPage * PAGE_SIZE, (rowPage + 1) * PAGE_SIZE);
+  $("pageLabel").textContent = `Page ${rowPage + 1} / ${totalPages} (${rows.length.toLocaleString()} rows)`;
+  $("prevPageBtn").disabled = rowPage <= 0;
+  $("nextPageBtn").disabled = rowPage >= totalPages - 1;
+
+  $("s1RowsBody").innerHTML = slice.map((r) => {
+    const flagHtml = r.flags.map((f) => `<span class="pill ${f.includes("outlier") ? "miss" : "warn"}">${TS.esc(f)}</span>`).join(" ");
+    return `<tr><td>${r.t}</td><td>${TS.esc(r.label)}</td><td>${TS.esc(r.raw_value ?? "—")}</td><td><b>${TS.fmtNum(r.value)}</b></td><td>${flagHtml || '<span class="pill good">clean</span>'}</td></tr>`;
+  }).join("");
+}
+
+$("rowsFilter").onchange = () => { rowPage = 0; renderRowsPage(); };
+$("prevPageBtn").onclick = () => { rowPage--; renderRowsPage(); };
+$("nextPageBtn").onclick = () => { rowPage++; renderRowsPage(); };
+
+function render(res, settings) {
+  const s1 = res.stage1;
+  $("contentWrap").classList.remove("hidden");
+  $("s1FreqPill").textContent = `${s1.freq_label} (s=${s1.seasonal_period}) • ${res.input_meta.time_col} / ${res.input_meta.value_col}`;
+
+  if (settings.missing_strategy) $("missingStrat").value = settings.missing_strategy;
+  if (settings.duplicate_strategy) $("dupStrat").value = settings.duplicate_strategy;
+  if (settings.outlier_strategy) $("outlierStrat").value = settings.outlier_strategy;
+  if (settings.seasonal_period) $("seasonPeriod").value = String(settings.seasonal_period);
+
+  const kpis = [
+    ["Raw Rows", s1.raw_row_count.toLocaleString()],
+    ["Cleaned Rows", s1.cleaned_count.toLocaleString()],
+    ["Duplicates Merged", s1.summary.duplicates_resolved.toLocaleString()],
+    ["Missing Imputed", s1.summary.missing_imputed.toLocaleString()],
+    ["Gaps Inserted", s1.summary.gaps_inserted.toLocaleString()],
+    ["Outliers Detected", s1.summary.outliers_detected.toLocaleString()],
+  ];
+  $("s1Kpis").innerHTML = kpis.map(([l, v]) => `<div class="kpi"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join("");
+
+  TS.drawLineChart($("s1Chart"), {
+    labels: s1.labels,
+    seriesList: [{ name: "Cleaned Y_t", data: s1.values, color: "var(--accent-2)", width: 2.3 }],
+    markers: s1.records.map((r) => r.flags),
+    height: 280,
+  });
+
+  $("s1LogBody").innerHTML = s1.cleaning_log.map((item) => {
+    const cls = item.status === "ok" ? "good" : (item.status === "warning" ? "warn" : "info");
+    return `<tr><td><b>${TS.esc(item.step)}</b></td><td><span class="pill ${cls}">${TS.esc(item.status)}</span></td><td>${TS.esc(item.detail)}</td></tr>`;
+  }).join("");
+
+  allRecords = s1.records;
+  rowPage = 0;
+  renderRowsPage();
+}
+
+$("recleanBtn").onclick = async () => {
+  $("recleanBtn").disabled = true;
+  $("recleanBtn").textContent = "Re-cleaning...";
+  try {
+    const out = await TS.apiJson("/api/reanalyze", {
+      missing_strategy: $("missingStrat").value,
+      duplicate_strategy: $("dupStrat").value,
+      outlier_strategy: $("outlierStrat").value,
+      seasonal_period: $("seasonPeriod").value,
+    });
+    TS.enableExports(out.result);
+    render(out.result, out.settings);
+  } finally {
+    $("recleanBtn").disabled = false;
+    $("recleanBtn").textContent = "Re-Apply Cleaning";
+  }
+};
+
+(async function init() {
+  const st = await TS.loadStateOrRedirect(false);
+  if (st.has_result && st.result) render(st.result, st.settings || {});
+})();
+</script>
+</body>
+</html>

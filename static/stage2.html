@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Stage 2: Decomposition &amp; Model Advisor — Time Series Studio</title>
+<link rel="icon" type="image/png" href="/logo.png" />
+<link rel="stylesheet" href="/common.css" />
+</head>
+<body>
+<header id="appHeader" class="topbar"></header>
+
+<main class="page-shell">
+  <div class="page-hero">
+    <div>
+      <h2>Stage 2: Component Decomposition &amp; Model Recommendation</h2>
+      <p>Breaks the cleaned series into Trend (T<sub>t</sub>), Seasonal (S<sub>t</sub>), Cyclical (C<sub>t</sub>), and Irregular (I<sub>t</sub>), detects missing components, and recommends the best forecasting models.</p>
+    </div>
+    <a href="/stage3" class="btn primary">Next: Stage 3 Hit-and-Trial &amp; Forecast &rarr;</a>
+  </div>
+
+  <div id="emptyStateBanner" class="banner hidden">
+    <strong>No dataset analyzed yet</strong>
+    <p>Please load a CSV, Excel file, or sample dataset on the <a href="/" style="color:var(--accent);font-weight:700">Data &amp; Setup page</a> first.</p>
+  </div>
+
+  <div id="contentWrap" class="hidden" style="display:flex;flex-direction:column;gap:20px">
+    <!-- Decomposition Mode Control -->
+    <section class="card">
+      <div class="toolbar">
+        <div class="field">
+          <label for="decompMode">Decomposition Model</label>
+          <select id="decompMode">
+            <option value="auto">Auto (Additive / Multiplicative)</option>
+            <option value="additive">Additive (T + S + C + I)</option>
+            <option value="multiplicative">Multiplicative (T × S × C × I)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="seasonPeriod">Seasonal Period (s)</label>
+          <select id="seasonPeriod">
+            <option value="auto">Auto Detect</option>
+            <option value="1">1 (None / Annual)</option>
+            <option value="4">4 (Quarterly)</option>
+            <option value="7">7 (Daily/Week)</option>
+            <option value="12">12 (Monthly)</option>
+            <option value="52">52 (Weekly)</option>
+          </select>
+        </div>
+        <button id="redecompBtn" class="secondary">Re-Decompose Series</button>
+      </div>
+    </section>
+
+    <div id="s2MissingBanner" class="banner"></div>
+
+    <!-- 4 Component Cards -->
+    <div class="grid-2" id="s2CompGrid"></div>
+
+    <!-- Model Recommendation Card -->
+    <section class="card">
+      <h3>Recommended Forecasting Model &amp; Suitability Guide</h3>
+      <div id="s2PrimaryRec" class="banner" style="margin-bottom:14px"></div>
+      <div class="guide-grid" id="s2GuideGrid"></div>
+    </section>
+
+    <!-- 2x2 Component Plots -->
+    <section class="card">
+      <h3>Component Curves <span id="s2ModeLabel" class="pill info"></span></h3>
+      <p class="sub">Hover any point for exact component values.</p>
+      <div class="grid-2" id="s2ChartsGrid"></div>
+    </section>
+
+    <!-- ACF & PACF Correlograms & LBQ Table -->
+    <section class="card">
+      <h3>
+        <span>Correlograms (ACF &amp; PACF) &amp; Ljung-Box Q Diagnostics</span>
+        <span id="s2AdfPill" class="pill info"></span>
+      </h3>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+        <div id="corrSeriesTabs" class="fam-chips" style="margin-bottom:0">
+          <span class="chip active" data-mode="orig">Original Series (Y<sub>t</sub>)</span>
+          <span class="chip" data-mode="diff">1st Differenced (&Delta;Y<sub>t</sub>)</span>
+        </div>
+        <span class="sub" style="margin:0">Red dashed lines = 95% confidence limits (&plusmn;1.96/&radic;N); highlighted bars = statistically significant lags.</span>
+      </div>
+      <div class="grid-2" style="margin-bottom:14px">
+        <div class="chart-wrap">
+          <div style="font-size:13px;font-weight:700;margin:0 0 4px 6px">ACF Correlogram (Autocorrelation Function)</div>
+          <svg id="s2AcfChart" class="ts-chart" viewBox="0 0 560 250"></svg>
+        </div>
+        <div class="chart-wrap">
+          <div style="font-size:13px;font-weight:700;margin:0 0 4px 6px">PACF Correlogram (Partial Autocorrelation Function)</div>
+          <svg id="s2PacfChart" class="ts-chart" viewBox="0 0 560 250"></svg>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Lag</th><th>ACF</th><th>ACF Sig.</th><th>PACF</th><th>PACF Sig.</th><th>T-Stat (ACF)</th><th>LBQ</th><th>LBQ p-val</th></tr></thead>
+          <tbody id="s2AcfBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="page-footer-nav">
+      <a href="/stage1" class="btn">&larr; Back to Stage 1: Clean Data</a>
+      <a href="/stage3" class="btn primary">Next: Stage 3 Hit-and-Trial &amp; Forecast &rarr;</a>
+    </div>
+  </div>
+</main>
+
+<script src="/common.js"></script>
+<script>
+TS.initChrome("stage2");
+const $ = (id) => document.getElementById(id);
+
+function render(res, settings) {
+  const s2 = res.stage2;
+  $("contentWrap").classList.remove("hidden");
+
+  if (settings.decomp_mode) $("decompMode").value = settings.decomp_mode;
+  if (settings.seasonal_period) $("seasonPeriod").value = String(settings.seasonal_period);
+
+  const missCount = s2.missing_components.length;
+  if (missCount > 0) {
+    $("s2MissingBanner").innerHTML = `<strong>Missing Component(s) Detected (${s2.mode.toUpperCase()} Decomposition)</strong>
+      <p>Missing component(s): <b>${s2.missing_components.map(TS.esc).join(", ")}</b>. ${TS.esc(s2.mode_note)}</p>`;
+  } else {
+    $("s2MissingBanner").innerHTML = `<strong>All 4 Time-Series Components Present (${s2.mode.toUpperCase()} Decomposition)</strong>
+      <p>Trend, Seasonal, Cyclical, and Irregular components are all present. ${TS.esc(s2.mode_note)}</p>`;
+  }
+
+  $("s2CompGrid").innerHTML = s2.components.map((c) => {
+    const cls = c.present ? "good" : (c.status === "Negligible" ? "warn" : "miss");
+    return `<div class="comp-card">
+      <div class="comp-head"><strong>${TS.esc(c.name)}</strong><span class="pill ${cls}">${TS.esc(c.status)}</span></div>
+      <p>${TS.esc(c.message)}</p>
+    </div>`;
+  }).join("");
+
+  $("s2PrimaryRec").innerHTML = `<strong>Suggested Primary Model: ${TS.esc(s2.primary_recommendation.family)}</strong>
+    <p>${TS.esc(s2.primary_recommendation.reason)}</p>`;
+
+  $("s2GuideGrid").innerHTML = s2.model_guidance.map((g) => {
+    const cls = g.verdict === "Recommended" ? "good" : (g.verdict === "Alternative" ? "warn" : "miss");
+    return `<div class="guide-card">
+      <div class="comp-head"><strong>${TS.esc(g.family)}</strong><span class="pill ${cls}">${TS.esc(g.verdict)}</span></div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:5px">Parameters: ${TS.esc(g.params)}</div>
+      <div>${TS.esc(g.reason)}</div>
+    </div>`;
+  }).join("");
+
+  $("s2ModeLabel").textContent = `${s2.mode.toUpperCase()} (s=${s2.seasonal_period})`;
+  const ser = s2.series;
+  const plots = [
+    ["Original Series (Y_t) & Secular Trend (T_t)", [
+      { name: "Actual Y_t", data: ser.actual, color: "#2563eb", width: 2.2 },
+      { name: "Trend T_t", data: ser.trend, color: "#e85d04", width: 2.4, dashed: true },
+    ], false],
+    ["Seasonal Component (S_t)", [
+      { name: "Seasonal S_t", data: ser.seasonal, color: "#16a34a", width: 2.3 },
+    ], s2.mode === "additive"],
+    ["Cyclical Component (C_t)", [
+      { name: "Cyclical C_t", data: ser.cyclical, color: "#9333ea", width: 2.3 },
+    ], s2.mode === "additive"],
+    ["Irregular / Random Residual (I_t)", [
+      { name: "Irregular I_t", data: ser.irregular, color: "#e11d48", width: 2.1 },
+    ], s2.mode === "additive"],
+  ];
+
+  const gridEl = $("s2ChartsGrid");
+  gridEl.innerHTML = "";
+  plots.forEach(([title, sList, zeroL]) => {
+    const box = document.createElement("div");
+    box.className = "chart-wrap";
+    box.innerHTML = `<div style="font-size:13px;font-weight:700;margin:0 0 4px 6px">${title}</div><svg class="ts-chart"></svg>`;
+    gridEl.appendChild(box);
+    TS.drawLineChart(box.querySelector("svg"), { labels: s2.labels, seriesList: sList, height: 220, zeroLine: zeroL });
+  });
+
+  let corrMode = "orig";
+  function renderCorrelograms() {
+    const acf = (corrMode === "diff" && s2.acf_pacf_diff && s2.acf_pacf_diff.rows?.length) ? s2.acf_pacf_diff : s2.acf_pacf;
+    $("s2AdfPill").textContent = acf.adf_p !== null ? `ADF p=${acf.adf_p} (${acf.adf_stationary ? "Stationary" : "Non-Stationary"})` : "ACF / PACF / LBQ";
+    TS.drawCorrelogram($("s2AcfChart"), acf, "acf");
+    TS.drawCorrelogram($("s2PacfChart"), acf, "pacf");
+    $("s2AcfBody").innerHTML = acf.rows.map((r) => `
+      <tr>
+        <td>${r.lag}</td>
+        <td><b>${r.acf}</b></td>
+        <td>${r.significant ? '<span class="pill info">Significant</span>' : "Within 95%"}</td>
+        <td><b>${r.pacf ?? "—"}</b></td>
+        <td>${r.pacf === null ? "—" : (r.pacf_significant ? '<span class="pill info">Significant</span>' : "Within 95%")}</td>
+        <td>${r.t_stat}</td>
+        <td>${r.lbq}</td>
+        <td>${r.lbq_p}</td>
+      </tr>`).join("");
+  }
+
+  const tabs = document.querySelectorAll("#corrSeriesTabs .chip");
+  tabs.forEach((t) => {
+    const disabled = t.dataset.mode === "diff" && (!s2.acf_pacf_diff || !s2.acf_pacf_diff.rows?.length);
+    t.classList.toggle("hidden", disabled);
+    t.onclick = () => {
+      corrMode = t.dataset.mode;
+      tabs.forEach((el) => el.classList.toggle("active", el.dataset.mode === corrMode));
+      renderCorrelograms();
+    };
+  });
+  renderCorrelograms();
+}
+
+$("redecompBtn").onclick = async () => {
+  $("redecompBtn").disabled = true;
+  $("redecompBtn").textContent = "Re-decomposing...";
+  try {
+    const out = await TS.apiJson("/api/reanalyze", {
+      decomp_mode: $("decompMode").value,
+      seasonal_period: $("seasonPeriod").value,
+    });
+    TS.enableExports(out.result);
+    render(out.result, out.settings);
+  } finally {
+    $("redecompBtn").disabled = false;
+    $("redecompBtn").textContent = "Re-Decompose Series";
+  }
+};
+
+(async function init() {
+  const st = await TS.loadStateOrRedirect(false);
+  if (st.has_result && st.result) render(st.result, st.settings || {});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Time Series Studio — Data &amp; Setup</title>
+<link rel="icon" type="image/png" href="/logo.png" />
+<link rel="stylesheet" href="/common.css" />
+</head>
+<body>
+<header id="appHeader" class="topbar"></header>
+
+<main class="page-shell">
+  <div class="page-hero">
+    <div>
+      <h2>Step 0: Load Your Data &amp; Configure Pipeline</h2>
+      <p>Upload CSV / Excel, paste tabular data, or choose a sample series — then proceed cleanly through Stage 1, Stage 2, and Stage 3 on dedicated pages.</p>
+    </div>
+    <button id="runBtn" class="primary" style="padding:11px 20px;font-size:14px">
+      Run 3-Stage Analysis &amp; Open Stage 1 &rarr;
+    </button>
+  </div>
+
+  <div id="errorBox" class="banner hidden" style="background:var(--miss-bg);border-color:var(--miss)">
+    <strong style="color:var(--miss)">Error</strong>
+    <p id="errorMsg"></p>
+  </div>
+
+  <div class="grid-2">
+    <!-- Left Card: Upload / Sample / Paste -->
+    <section class="card">
+      <h3>1. Choose Data Source</h3>
+      <div id="dropzone" class="dropzone">
+        <strong>Drop CSV / Excel (.xlsx, .xls, .tsv) here</strong><br />
+        <span style="font-size:12px;color:var(--muted)">or click to browse a file from your computer</span>
+        <input type="file" id="fileInput" accept=".csv,.tsv,.txt,.xlsx,.xls,.xlsm" class="hidden" />
+      </div>
+
+      <div style="margin-top:14px">
+        <label for="sampleSelect">Or Load Built-in Sample Dataset</label>
+        <select id="sampleSelect"></select>
+        <p id="sampleDesc" class="sub" style="margin-top:6px"></p>
+      </div>
+
+      <details style="margin-top:8px">
+        <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--accent)">Or Paste CSV / Tabular Data</summary>
+        <div style="margin-top:8px">
+          <textarea id="pasteBox" placeholder="Year,Sales&#10;1989-90,2299.4&#10;1990-91,2755.1&#10;..."></textarea>
+          <button id="loadPasteBtn" style="margin-top:8px;width:100%">Load &amp; Preview Pasted Data</button>
+        </div>
+      </details>
+    </section>
+
+    <!-- Right Card: Column Mapping & Cleaning/Model Config -->
+    <section class="card">
+      <h3>2. Columns &amp; Pipeline Settings</h3>
+      <div id="sheetWrap" class="hidden" style="margin-bottom:10px">
+        <label for="sheetSelect">Excel Worksheet</label>
+        <select id="sheetSelect"></select>
+      </div>
+
+      <div class="grid-3">
+        <div>
+          <label for="timeCol">Time / Year Column</label>
+          <select id="timeCol"></select>
+        </div>
+        <div>
+          <label for="subCol">Quarter / Month (Opt.)</label>
+          <select id="subCol"></select>
+        </div>
+        <div>
+          <label for="valCol">Target Value (Y<sub>t</sub>)</label>
+          <select id="valCol"></select>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:12px">
+        <div>
+          <label for="missingStrat">Missing Value Strategy</label>
+          <select id="missingStrat">
+            <option value="linear" selected>Linear Interpolate</option>
+            <option value="seasonal_mean">Seasonal Mean</option>
+            <option value="ffill">Forward Fill</option>
+            <option value="bfill">Backward Fill</option>
+            <option value="median">Median</option>
+            <option value="drop">Drop Missing</option>
+          </select>
+        </div>
+        <div>
+          <label for="dupStrat">Duplicate Timestamps</label>
+          <select id="dupStrat">
+            <option value="mean" selected>Average (Mean)</option>
+            <option value="sum">Sum</option>
+            <option value="first">Keep First</option>
+            <option value="last">Keep Last</option>
+          </select>
+        </div>
+        <div>
+          <label for="outlierStrat">Outliers (MAD Check)</label>
+          <select id="outlierStrat">
+            <option value="flag" selected>Flag Only</option>
+            <option value="winsorize">Cap (Winsorize)</option>
+            <option value="interpolate">Interpolate</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:12px">
+        <div>
+          <label for="seasonPeriod">Seasonal Period (s)</label>
+          <select id="seasonPeriod">
+            <option value="auto" selected>Auto Detect</option>
+            <option value="1">1 (None / Annual)</option>
+            <option value="4">4 (Quarterly)</option>
+            <option value="7">7 (Daily/Week)</option>
+            <option value="12">12 (Monthly)</option>
+            <option value="52">52 (Weekly)</option>
+          </select>
+        </div>
+        <div>
+          <label for="decompMode">Decomposition Mode</label>
+          <select id="decompMode">
+            <option value="auto" selected>Auto (Add / Mult)</option>
+            <option value="additive">Additive</option>
+            <option value="multiplicative">Multiplicative</option>
+          </select>
+        </div>
+        <div>
+          <label for="optMetric">Stage 3 Error Metric</label>
+          <select id="optMetric">
+            <option value="rmse" selected>RMSE</option>
+            <option value="mse">MSE (MSD)</option>
+            <option value="mae">MAE (MAD)</option>
+            <option value="mape">MAPE (%)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:12px">
+        <div>
+          <label for="holdoutInput">Validation Holdout Periods</label>
+          <input type="text" id="holdoutInput" value="auto" placeholder="auto or 0, 3, 4..." />
+        </div>
+        <div>
+          <label for="horizonInput">Forecast Horizon (Future Steps)</label>
+          <input type="number" id="horizonInput" value="6" min="1" max="60" />
+        </div>
+      </div>
+
+      <div style="margin-top:12px">
+        <label>Candidate Models for Stage 3 Hit-and-Trial</label>
+        <div class="check-grid" id="familyChecks">
+          <label class="check-item"><input type="checkbox" value="ses" checked /> Single Exp. Smoothing (&alpha;)</label>
+          <label class="check-item"><input type="checkbox" value="holt" checked /> Double Exp. Smoothing (Holt &alpha;, &beta;)</label>
+          <label class="check-item"><input type="checkbox" value="holt_winters" checked /> Triple Exp. Smoothing (HW &alpha;, &beta;, &gamma;)</label>
+          <label class="check-item"><input type="checkbox" value="rat" checked /> Ratio-to-Trend (RAT) &amp; RMA</label>
+          <label class="check-item"><input type="checkbox" value="arima" checked /> ARIMA / SARIMA (p, d, q)</label>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Raw Data Preview Card -->
+  <section class="card">
+    <h3>Raw Data Preview <span id="previewBadge" class="pill info">Loading...</span></h3>
+    <div class="table-wrap">
+      <table><thead id="previewHead"></thead><tbody id="previewBody"></tbody></table>
+    </div>
+  </section>
+
+  <div class="page-footer-nav">
+    <span id="statusText" style="font-size:13px;color:var(--muted)">Ready</span>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <a id="jumpStage1" href="/stage1" class="btn hidden">Open Existing Stage 1 &rarr;</a>
+      <button id="runBtnBottom" class="primary">Run 3-Stage Analysis &amp; Open Stage 1 &rarr;</button>
+    </div>
+  </div>
+</main>
+
+<script src="/common.js"></script>
+<script>
+TS.initChrome("setup");
+
+const $ = (id) => document.getElementById(id);
+const state = {
+  samples: {},
+  source: { sample_id: "messy_retail", file_b64: null, filename: "", raw_text: null, sheet_name: "" },
+};
+
+function buildPayload(includeCols = true) {
+  const fams = Array.from(document.querySelectorAll("#familyChecks input:checked")).map((c) => c.value);
+  const p = {
+    sample_id: state.source.sample_id,
+    file_b64: state.source.file_b64,
+    filename: state.source.filename,
+    raw_text: state.source.raw_text,
+    sheet_name: $("sheetSelect").value || state.source.sheet_name,
+    missing_strategy: $("missingStrat").value,
+    duplicate_strategy: $("dupStrat").value,
+    outlier_strategy: $("outlierStrat").value,
+    seasonal_period: $("seasonPeriod").value,
+    decomp_mode: $("decompMode").value,
+    metric: $("optMetric").value,
+    holdout: $("holdoutInput").value.trim() || "auto",
+    horizon: Number($("horizonInput").value) || 6,
+    families: fams.length ? fams : ["ses", "holt", "holt_winters", "rat", "arima"],
+  };
+  if (includeCols && $("valCol").value) {
+    p.time_col = $("timeCol").value;
+    p.subperiod_col = $("subCol").value;
+    p.value_col = $("valCol").value;
+  }
+  return p;
+}
+
+function renderPreview(meta) {
+  const cols = meta.columns.map((c) => c.name);
+  $("timeCol").innerHTML = `<option value="__index__">(Sequential t = 1..N)</option>` + cols.map((c) => `<option value="${TS.esc(c)}">${TS.esc(c)}</option>`).join("");
+  $("subCol").innerHTML = `<option value="">(None)</option>` + cols.map((c) => `<option value="${TS.esc(c)}">${TS.esc(c)}</option>`).join("");
+  $("valCol").innerHTML = cols.map((c) => `<option value="${TS.esc(c)}">${TS.esc(c)}</option>`).join("");
+
+  $("timeCol").value = meta.suggested_time_col || "__index__";
+  $("subCol").value = meta.suggested_subperiod_col || "";
+  $("valCol").value = meta.suggested_value_col || cols[cols.length - 1] || "";
+
+  if (meta.sheets && meta.sheets.length > 1) {
+    $("sheetWrap").classList.remove("hidden");
+    $("sheetSelect").innerHTML = meta.sheets.map((s) => `<option value="${TS.esc(s)}">${TS.esc(s)}</option>`).join("");
+    $("sheetSelect").value = meta.active_sheet || meta.sheets[0];
+  } else {
+    $("sheetWrap").classList.add("hidden");
+    $("sheetSelect").innerHTML = "";
+  }
+
+  $("previewBadge").textContent = `${meta.row_count} rows × ${meta.col_count} columns (top 15 shown)`;
+  $("previewHead").innerHTML = `<tr>${cols.map((c) => `<th>${TS.esc(c)}</th>`).join("")}</tr>`;
+  $("previewBody").innerHTML = (meta.preview_rows || []).map((row) =>
+    `<tr>${cols.map((c) => `<td>${row[c] === null || row[c] === undefined ? '<span style="color:var(--muted)">NULL</span>' : TS.esc(row[c])}</td>`).join("")}</tr>`
+  ).join("");
+}
+
+async function inspectSource() {
+  $("errorBox").classList.add("hidden");
+  $("statusText").textContent = "Inspecting dataset...";
+  try {
+    const meta = await TS.apiJson("/api/inspect", buildPayload(false));
+    renderPreview(meta);
+    $("statusText").textContent = "Preview ready — verify columns and click Run.";
+  } catch (err) {
+    $("errorMsg").textContent = err.message;
+    $("errorBox").classList.remove("hidden");
+    $("statusText").textContent = "Error";
+  }
+}
+
+async function runAndGoStage1() {
+  $("errorBox").classList.add("hidden");
+  $("runBtn").disabled = true;
+  $("runBtnBottom").disabled = true;
+  $("statusText").textContent = "Running Stage 1 Cleaning, Stage 2 Decomposition & Stage 3 Optimization...";
+  try {
+    await TS.apiJson("/api/analyze", buildPayload(true));
+    window.location.href = "/stage1";
+  } catch (err) {
+    $("errorMsg").textContent = err.message;
+    $("errorBox").classList.remove("hidden");
+    $("statusText").textContent = "Error";
+    $("runBtn").disabled = false;
+    $("runBtnBottom").disabled = false;
+  }
+}
+
+function readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+async function handleFile(file) {
+  if (!file) return;
+  const b64 = await readFileAsBase64(file);
+  state.source = { sample_id: null, file_b64: b64, filename: file.name, raw_text: null, sheet_name: "" };
+  $("sampleSelect").value = "";
+  $("sampleDesc").textContent = `Loaded local file: ${file.name}`;
+  await inspectSource();
+}
+
+const dz = $("dropzone");
+dz.onclick = () => $("fileInput").click();
+$("fileInput").onchange = (e) => handleFile(e.target.files[0]);
+dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("drag"); };
+dz.ondragleave = () => dz.classList.remove("drag");
+dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("drag"); handleFile(e.dataTransfer.files[0]); };
+
+$("sampleSelect").onchange = async (e) => {
+  const id = e.target.value;
+  if (!id) return;
+  state.source = { sample_id: id, file_b64: null, filename: "", raw_text: null, sheet_name: "" };
+  $("sampleDesc").textContent = state.samples[id]?.description || "";
+  await inspectSource();
+};
+
+$("loadPasteBtn").onclick = async () => {
+  const txt = $("pasteBox").value.trim();
+  if (!txt) return;
+  state.source = { sample_id: null, file_b64: null, filename: "pasted.csv", raw_text: txt, sheet_name: "" };
+  $("sampleSelect").value = "";
+  $("sampleDesc").textContent = "Loaded pasted CSV/TSV text.";
+  await inspectSource();
+};
+
+$("sheetSelect").onchange = async () => {
+  state.source.sheet_name = $("sheetSelect").value;
+  await inspectSource();
+};
+
+$("runBtn").onclick = runAndGoStage1;
+$("runBtnBottom").onclick = runAndGoStage1;
+
+(async function init() {
+  const [samplesData, st] = await Promise.all([
+    TS.apiJson("/api/samples"),
+    TS.loadStateOrRedirect(true),
+  ]);
+  state.samples = samplesData.samples || {};
+  $("sampleSelect").innerHTML = `<option value="">-- Choose Sample --</option>` +
+    Object.entries(state.samples).map(([k, v]) => `<option value="${k}">${TS.esc(v.name)}</option>`).join("");
+
+  if (st.has_result && st.result) {
+    $("jumpStage1").classList.remove("hidden");
+    const cfg = st.settings || {};
+    if (cfg.sample_id && state.samples[cfg.sample_id]) {
+      $("sampleSelect").value = cfg.sample_id;
+      $("sampleDesc").textContent = state.samples[cfg.sample_id].description;
+      state.source.sample_id = cfg.sample_id;
+    } else {
+      $("sampleDesc").textContent = `Active session: ${st.result.input_meta.source_label}`;
+    }
+    if (cfg.missing_strategy) $("missingStrat").value = cfg.missing_strategy;
+    if (cfg.duplicate_strategy) $("dupStrat").value = cfg.duplicate_strategy;
+    if (cfg.outlier_strategy) $("outlierStrat").value = cfg.outlier_strategy;
+    if (cfg.seasonal_period) $("seasonPeriod").value = String(cfg.seasonal_period);
+    if (cfg.decomp_mode) $("decompMode").value = cfg.decomp_mode;
+    if (cfg.metric) $("optMetric").value = cfg.metric;
+    if (cfg.holdout !== undefined) $("holdoutInput").value = String(cfg.holdout);
+    if (cfg.horizon) $("horizonInput").value = String(cfg.horizon);
+    // Show active columns preview if sample
+    if (state.source.sample_id) await inspectSource();
+  } else {
+    $("sampleSelect").value = "messy_retail";
+    $("sampleDesc").textContent = state.samples["messy_retail"]?.description || "";
+    await inspectSource();
+  }
+})();
+</script>
+</body>
+</html>
