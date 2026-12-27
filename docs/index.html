@@ -1472,7 +1472,7 @@ function runStage3(values, labels, { s, freqLabel, multValid, metric, holdout, h
       if (!best || ev.score < best.score) best = row;
     }
     const f = sesRun(y, best.alpha, horizon, best.init);
-    winners.ses = { family: "Single Exponential Smoothing (SES)", key: "ses", variant: `SES (alpha=${best.alpha}, init=${best.init})`, params: best, score: best.score, in_metrics: best.inM, out_metrics: best.outM, fitted: f.fitted, forecast: f.forecast, k: 1 };
+    winners.ses = { family: "Single Exponential Smoothing (SES)", key: "ses", variant: `SES (alpha=${best.alpha}, init=${best.init})`, params: best, score: best.score, in_metrics: best.in, out_metrics: best.out, fitted: f.fitted, forecast: f.forecast, k: 1 };
     trialLogs.ses = trials.sort((a, b) => a.score - b.score);
   }
   if (families.includes("holt")) {
@@ -1491,7 +1491,7 @@ function runStage3(values, labels, { s, freqLabel, multValid, metric, holdout, h
       trials.push(row); if (ev.score < best.score) best = row;
     }
     const f = holtRun(y, best.alpha, best.beta, horizon, best.phi);
-    winners.holt = { family: "Double Exponential Smoothing (Holt)", key: "holt", variant: `Holt (alpha=${best.alpha}, beta=${best.beta}${best.phi < 1 ? `, phi=${best.phi}` : ""})`, params: best, score: best.score, in_metrics: best.inM, out_metrics: best.outM, fitted: f.fitted, forecast: f.forecast, k: 2 };
+    winners.holt = { family: "Double Exponential Smoothing (Holt)", key: "holt", variant: `Holt (alpha=${best.alpha}, beta=${best.beta}${best.phi < 1 ? `, phi=${best.phi}` : ""})`, params: best, score: best.score, in_metrics: best.in, out_metrics: best.out, fitted: f.fitted, forecast: f.forecast, k: 2 };
     trialLogs.holt = trials.sort((a, b) => a.score - b.score).slice(0, 30);
   }
   if (families.includes("holt_winters") && canSeason) {
@@ -1503,7 +1503,7 @@ function runStage3(values, labels, { s, freqLabel, multValid, metric, holdout, h
     }
     if (best) {
       const f = hwRun(y, s, best.alpha, best.beta, best.gamma, horizon, best.isMult);
-      winners.holt_winters = { family: "Triple Exponential Smoothing (Holt-Winters)", key: "holt_winters", variant: `Holt-Winters ${best.mode} (alpha=${best.alpha}, beta=${best.beta}, gamma=${best.gamma})`, params: best, score: best.score, in_metrics: best.inM, out_metrics: best.outM, fitted: f.fitted, forecast: f.forecast, k: 3 + s };
+      winners.holt_winters = { family: "Triple Exponential Smoothing (Holt-Winters)", key: "holt_winters", variant: `Holt-Winters ${best.mode} (alpha=${best.alpha}, beta=${best.beta}, gamma=${best.gamma})`, params: best, score: best.score, in_metrics: best.in, out_metrics: best.out, fitted: f.fitted, forecast: f.forecast, k: 3 + s };
       trialLogs.holt_winters = trials.sort((a, b) => a.score - b.score).slice(0, 30);
     }
   }
@@ -1519,7 +1519,7 @@ function runStage3(values, labels, { s, freqLabel, multValid, metric, holdout, h
     }
     if (best) {
       const f = ratRun(y, s, horizon, best.trend_curve, best.sm, best.isMult);
-      winners.rat = { family: "Ratio-to-Trend (RAT) & Classical", key: "rat", variant: `${best.method} — ${best.trend_curve} (${best.mode})`, params: best, score: best.score, in_metrics: best.inM, out_metrics: best.outM, fitted: f.fitted, forecast: f.forecast, k: 3 };
+      winners.rat = { family: "Ratio-to-Trend (RAT) & Classical", key: "rat", variant: `${best.method} — ${best.trend_curve} (${best.mode})`, params: best, score: best.score, in_metrics: best.in, out_metrics: best.out, fitted: f.fitted, forecast: f.forecast, k: 3 };
       trialLogs.rat = trials.sort((a, b) => a.score - b.score);
     }
   }
@@ -1539,7 +1539,7 @@ function runStage3(values, labels, { s, freqLabel, multValid, metric, holdout, h
     if (best) {
       const f = arimaRun(y, best.p, best.d, best.q, horizon);
       if (f) {
-        winners.arima = { family: "ARIMA (Box-Jenkins)", key: "arima", variant: best.order, params: best, score: best.score, in_metrics: best.inM, out_metrics: best.outM, fitted: f.fitted, forecast: f.forecast, k: best.p + best.q + 1 };
+        winners.arima = { family: "ARIMA (Box-Jenkins)", key: "arima", variant: best.order, params: best, score: best.score, in_metrics: best.in, out_metrics: best.out, fitted: f.fitted, forecast: f.forecast, k: best.p + best.q + 1 };
         trialLogs.arima = trials.sort((a, b) => a.score - b.score).slice(0, 25);
       }
     }
